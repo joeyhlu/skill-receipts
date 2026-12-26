@@ -37,6 +37,8 @@ When a test shows no gain, or a loss, the receipt says so.
 2. **Build.** It drops templates and unusable files, folds copies into their originals, attaches the evidence, and keeps the skills worth listing: those with a trustworthy maker, evidence or many users, and the best ones for each of 667 situations that people often describe.
 3. **Search.** A small language model ([mdbr-leaf-ir](https://huggingface.co/MongoDB/mdbr-leaf-ir), 18 MB) turns your request into numbers and compares it with every skill and every known need. It is a transformer written in plain JavaScript, so it runs in the page. Shared words, the maker and the evidence count too.
 
+The first two steps also run [on GitHub](.github/workflows/scan.yml) four times a day, a portion at a time. A new catalog goes on the site only if it is not much smaller than the old one and the chat still passes its test. GitHub stops the schedule when a repository has been quiet for 60 days. Then somebody has to switch it on again under **Actions**.
+
 ## How often the chat is right
 
 On the 100 everyday requests it is tuned on, the first suggestion passes an automatic check 98 times. That says little about new ones, so there was a harder test. One AI model that knew nothing about the project wrote 100 requests and was told to avoid the obvious ones. Another judged the answers, strictly, by the names and descriptions of the skills.
