@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--quick", action="store_true", help="skip the slow GitHub searches")
     scan.add_argument("--budget", type=int, help="most GitHub REST calls to make in this run")
     scan.add_argument("--max-age", type=float, default=6, help="hours a source stays fresh (default: 6)")
+    scan.add_argument("--search-minutes", type=float, help="longest time to spend on GitHub's slow code search")
     scan.add_argument("--known", type=Path, help="repositories.json of an earlier catalog, to start from")
     commands.add_parser("build", help="turn the crawl store into the site's data files")
     serve = commands.add_parser("serve", help="open the site from this folder")
@@ -53,7 +54,7 @@ def _reporter():
 def _scan(args) -> int:
     from .crawl import crawl
 
-    options = {"deep": not args.quick, "budget": args.budget, "max_age": args.max_age * 3600}
+    options = {"deep": not args.quick, "budget": args.budget, "max_age": args.max_age * 3600, "search_minutes": args.search_minutes}
     if args.known:
         options["known"] = json.loads(args.known.read_text(encoding="utf-8"))
     store = Store(args.state)

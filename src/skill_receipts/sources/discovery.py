@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import logging
+from functools import partial
+from typing import Awaitable, Callable
 
 from ..net import GitHub
-
-log = logging.getLogger(__name__)
 
 REPO_TOPICS = [
     "claude-skills", "claude-code-skills", "agent-skills", "claude-skill", "agent-skill",
@@ -50,7 +49,11 @@ SUBJECTS = [
 # GitHub returns at most 1,000 results per query, so benchmark files are searched in
 # slices by file size. A slice that is still too big is split in half.
 BENCHMARK_QUERY = '"without_skill" "with_skill" "pass_rate" filename:benchmark.json'
-SIZE_LIMIT = 384_000
+SIZES = [0, 1500, 3000, 5000, 6500, 8000, 10_000, 12_000, 15_000, 18_000, 23_000, 30_000, 60_000, 384_000]
+
+# What the answers to code searches are stored under, followed by a colon and the search.
+BENCHMARKS = "benchmarks"
+SUBJECT = "subject"
 
 
 async def fetch_topics(github: GitHub) -> list[str]:
@@ -61,33 +64,28 @@ async def fetch_topics(github: GitHub) -> list[str]:
     return list(found)
 
 
-async def fetch_subjects(github: GitHub) -> dict[str, list[str]]:
-    out = {}
-    for subject in SUBJECTS:
-        _, items = await github.search("code", f"{subject} filename:SKILL.md")
-        out[subject] = list(dict.fromkeys(i["repository"]["full_name"] for i in items))
-        log.info("subject %s: %d repositories", subject, len(out[subject]))
-    return out
+def code_searches(github: GitHub) -> dict[str, Callable[[], Awaitable[list[str]]]]:
+    """Every code search by the name its answer is stored under."""
+    slices = {f"{BENCHMARKS}:{low + 1}-{high}": (low + 1, high) for low, high in zip(SIZES, SIZES[1:])}
+    return {name: partial(repos_with_benchmarks, github, *sizes) for name, sizes in slices.items()} | {
+        f"{SUBJECT}:{subject}": partial(repos_about, github, subject) for subject in SUBJECTS
+    }
 
 
-async def fetch_benchmark_repos(github: GitHub) -> list[str]:
-    """Repositories holding pass rates measured with and without a skill."""
-    found: dict[str, None] = {}
+async def repos_about(github: GitHub, subject: str) -> list[str]:
+    _, items = await github.search("code", f"{subject} filename:SKILL.md")
+    return _repos(items)
 
-    async def scan(low: int, high: int) -> None:
-        query = f"{BENCHMARK_QUERY} size:{low}..{high}"
-        total, items = await github.search("code", query, pages=1)
-        if total > 1000 and high - low > 50:
-            middle = (low + high) // 2
-            await scan(low, middle)
-            await scan(middle + 1, high)
-            return
-        if total > 100:
-            _, items = await github.search("code", query, pages=10)
-        found.update(dict.fromkeys(i["repository"]["full_name"] for i in items))
-        log.info("benchmark files of %d to %d bytes: %d", low, high, total)
 
-    edges = [0, 1500, 3000, 5000, 8000, 12000, 18000, 30000, SIZE_LIMIT]
-    for low, high in zip(edges, edges[1:]):
-        await scan(low + 1, high)
-    return list(found)
+async def repos_with_benchmarks(github: GitHub, low: int, high: int) -> list[str]:
+    """Repositories holding pass rates measured with and without a skill, in files of this size."""
+    total, items = await github.search("code", f"{BENCHMARK_QUERY} size:{low}..{high}", pages=10)
+    if total > 1000 and high - low > 50:
+        middle = (low + high) // 2
+        halves = [await repos_with_benchmarks(github, *half) for half in ((low, middle), (middle + 1, high))]
+        return list(dict.fromkeys(halves[0] + halves[1]))
+    return _repos(items)
+
+
+def _repos(items: list[dict]) -> list[str]:
+    return list(dict.fromkeys(item["repository"]["full_name"] for item in items))

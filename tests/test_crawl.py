@@ -6,6 +6,7 @@ import pytest
 from helpers import World, text
 from skill_receipts import crawl
 from skill_receipts.net import BudgetSpent, GitHub
+from skill_receipts.sources import discovery
 
 
 def blob(path, size=100):
@@ -81,6 +82,76 @@ def test_a_small_budget_goes_to_the_repositories_read_longest_ago(world):
     assert github.asked == ["a/one", "b/two"]
     assert world.store.repo("c/three")["tree"][0][0] == "skills/old/SKILL.md", "what was known is kept"
     assert world.store.repo("a/one")["tree"][0][0] == "skills/new/SKILL.md"
+
+
+class FakeSearch:
+    """Answers a number of code searches, then refuses, or takes forever."""
+
+    def __init__(self, answers, then="refuse"):
+        self.left = answers
+        self.then = then
+        self.asked = []
+
+    async def search(self, kind, query, *, pages=1):
+        if not self.left:
+            if self.then == "refuse":
+                raise RuntimeError("GitHub kept refusing /search/code")
+            await asyncio.sleep(60)
+        self.left -= 1
+        self.asked.append(query)
+        return 1, [{"repository": {"full_name": f"someone/found-{len(self.asked)}"}}]
+
+
+def search(world, github, **limits):
+    options = {"max_age": 3600, "minutes": None, "progress": lambda *a: None} | limits
+    asyncio.run(crawl.refresh_searches(world.store, github, **options))
+
+
+def test_a_refused_search_keeps_the_answers_and_the_next_run_goes_on_there(world):
+    first, second = FakeSearch(answers=3), FakeSearch(answers=1000)
+    search(world, first)
+    assert crawl.wanted_repos(world.store)[-3:] == ["someone/found-1", "someone/found-2", "someone/found-3"]
+    search(world, second)
+    everything = len(discovery.code_searches(None))
+    assert len(second.asked) == everything - 3
+    assert len({*first.asked, *second.asked}) == everything, "every search was made once"
+
+
+def test_code_searches_stop_when_the_time_is_up(world):
+    started = time.monotonic()
+    search(world, FakeSearch(answers=2, then="wait"), minutes=0.005)
+    assert time.monotonic() - started < 10
+    assert len(world.store.sources(discovery.BENCHMARKS)) == 2
+
+
+def test_what_was_asked_longest_ago_is_asked_first(world):
+    first, second = FakeSearch(answers=1000), FakeSearch(answers=1000)
+    search(world, first)
+    names = list(discovery.code_searches(None))
+    query = dict(zip(names, first.asked))
+    renewed = [names[2], names[0], names[1]]
+    for name in renewed:
+        time.sleep(0.02)
+        world.store.put_source(name, [])
+    search(world, second, max_age=0)
+    assert second.asked[-3:] == [query[name] for name in renewed]
+
+
+def test_a_search_with_too_many_answers_is_split():
+    class Many:
+        async def search(self, kind, query, *, pages=1):
+            low, high = (int(n) for n in query.rpartition("size:")[2].split(".."))
+            return (high - low) * 10, [{"repository": {"full_name": f"a/{low}"}}, {"repository": {"full_name": "a/same"}}]
+
+    assert asyncio.run(discovery.repos_with_benchmarks(Many(), 1, 200)) == ["a/1", "a/same", "a/101"]
+
+
+def test_small_repositories_with_benchmarks_and_those_read_before_are_read(world):
+    world.store.put_source(f"{discovery.BENCHMARKS}:1-1500", ["Some/Tested"])
+    world.store.put_source(f"{discovery.SUBJECT}:godot", ["some/other"])
+    world.store.put_source("known", ["some/Known"])
+    trusted = crawl.trusted_repos(world.store)
+    assert {"some/tested", "some/known"} <= trusted and "some/other" not in trusted
 
 
 def test_github_calls_stop_at_the_budget():

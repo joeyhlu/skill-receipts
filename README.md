@@ -74,7 +74,7 @@ The Windows app is the same site in its own window. To build it: `pip install -e
 | `src/skill_receipts/data/situations.json` | What people say, what they mean, and what would help |
 | `site/` | The site: plain HTML, CSS and JavaScript, no build step |
 | `site/model/` | The language model and its license |
-| `.github/workflows/` | Tests, the daily scan, the site, the Windows release |
+| `.github/workflows/` | Tests, the scheduled scan, the site, the Windows release |
 
 ## Limits
 

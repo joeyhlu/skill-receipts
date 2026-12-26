@@ -56,8 +56,6 @@ async def refresh_sources(store: Store, web: Web, github: GitHub, *, deep: bool,
     }
     if deep:
         jobs["topics"] = lambda: discovery.fetch_topics(github)
-        jobs["benchmark_repos"] = lambda: discovery.fetch_benchmark_repos(github)
-        jobs["subjects"] = lambda: discovery.fetch_subjects(github)
     for key, job in jobs.items():
         if store.source_age(key) < max_age:
             continue
@@ -71,6 +69,28 @@ async def refresh_sources(store: Store, web: Web, github: GitHub, *, deep: bool,
         if body:
             store.put_source(key, body)
             log.info("source %s refreshed", key)
+
+
+async def refresh_searches(store: Store, github: GitHub, *, max_age: float, minutes: float | None, progress: Progress) -> None:
+    """Ask GitHub's code search again, starting with what was asked longest ago.
+
+    It answers few questions, and far fewer when the token comes from GitHub Actions. So
+    each answer is stored by itself. If GitHub refuses or the time is up, the next run
+    goes on from there.
+    """
+    searches = discovery.code_searches(github)
+    due = sorted((name for name in searches if store.source_age(name) >= max_age), key=store.source_age, reverse=True)
+    done = 0
+    try:
+        async with asyncio.timeout(minutes * 60 if minutes is not None else None):
+            for name in due:
+                progress("Searching GitHub", done, len(due))
+                store.put_source(name, await searches[name]())
+                done += 1
+    except BudgetSpent:
+        raise
+    except Exception as error:  # Whatever was found before is still in the store.
+        log.warning("%d of %d code searches wait for the next run: %s", len(due) - done, len(due), str(error) or "time is up")
 
 
 def wanted_repos(store: Store) -> list[str]:
@@ -89,13 +109,14 @@ def wanted_repos(store: Store) -> list[str]:
         add(entry["repo"] for entry in markets.get(key, []))
     add([skillsbench.REPO])
     add(row["repo"] for row in sh.get("leaderboard", []))
-    add(store.source("benchmark_repos", []))
+    for repos in store.sources(discovery.BENCHMARKS):
+        add(repos)
     for repos in sh.get("official", {}).values():
         add(repos)
     add(store.source("topics", []))
     add(entry["repo"] for entry in markets.get("community", []))
     add(sh.get("listed", []))
-    for repos in store.source("subjects", {}).values():
+    for repos in store.sources(discovery.SUBJECT):
         add(repos)
     add(store.source("known", []))
     return list(seen.values())
@@ -142,11 +163,16 @@ def worth_reading(store: Store, name: str, trusted: set[str]) -> bool:
 
 
 def trusted_repos(store: Store) -> set[str]:
-    """Repositories read whatever their star count."""
+    """Repositories read whatever their star count.
+
+    Those of an earlier scan are among them. Most small ones hold benchmarks, and the
+    search that finds these does not return the same files every time.
+    """
     markets = store.source("marketplaces", {})
     names = {e["repo"] for key in ("official", "knowledge", "skills") for e in markets.get(key, [])}
     names |= {row["repo"] for row in store.source("skills_sh", {}).get("leaderboard", [])}
-    names |= set(store.source("benchmark_repos", []))
+    names |= {repo for repos in store.sources(discovery.BENCHMARKS) for repo in repos}
+    names |= set(store.source("known", []))
     names |= {repo for repo, _ in marketplaces.MARKETPLACES.values()} | {skillsbench.REPO}
     return {n.lower() for n in names}
 
@@ -310,12 +336,14 @@ async def crawl(
     deep: bool = True,
     budget: int | None = None,
     max_age: float = 6 * 3600,
+    search_minutes: float | None = None,
     known: list[str] = (),
     progress: Progress = lambda stage, done, total: None,
     token: str | None = None,
 ) -> None:
     """Renew the store. ``known`` names repositories an earlier scan found, so that an empty
-    store does not depend on the searches finding them again."""
+    store does not depend on the searches finding them again. ``search_minutes`` limits the
+    time spent on code searches, which is mostly waiting."""
     if known:
         store.put_source("known", list(known))
     async with open_session() as session:
@@ -329,6 +357,8 @@ async def crawl(
             )
         progress("Reading sources", 0, 1)
         await refresh_sources(store, web, github, deep=deep, max_age=max_age)
+        if deep:
+            await refresh_searches(store, github, max_age=max_age, minutes=search_minutes, progress=progress)
         repos = wanted_repos(store)
         await refresh_meta(store, github, repos, max_age=max_age, progress=progress)
         trusted = trusted_repos(store)

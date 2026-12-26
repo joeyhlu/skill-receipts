@@ -1,14 +1,14 @@
 # Runs the scraper on a schedule and publishes what it finds.
 #
 # The crawl store lives in the Actions cache between runs. GitHub allows a workflow 1,000
-# API calls an hour, so each run reads part of what changed, longest-unread first. After a
-# fresh start it takes several days until the store is complete. Until then the catalog on
-# the site stays as it is.
+# API calls an hour and few code searches, so each run does a part, starting with what was
+# read or searched longest ago. After a fresh start it takes several days until the store is
+# complete. Until then the catalog on the site stays as it is.
 name: Scan for skills
 
 on:
   schedule:
-    - cron: "23 4,16 * * *"
+    - cron: "23 4,10,16,22 * * *"
   workflow_dispatch:
 
 permissions:
@@ -55,7 +55,7 @@ jobs:
           restore-keys: crawl-
 
       - name: Scan
-        run: skill-receipts scan --known live/repositories.json --budget 900 --max-age 11
+        run: skill-receipts scan --known live/repositories.json --budget 900 --max-age 11 --search-minutes 30
 
       - name: Build
         run: skill-receipts build

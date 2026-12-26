@@ -49,6 +49,11 @@ class Store:
         row = self._db.execute("SELECT body FROM sources WHERE key = ?", (key,)).fetchone()
         return json.loads(row[0]) if row else default
 
+    def sources(self, kind: str) -> list[Any]:
+        """The bodies of all sources whose key starts with ``kind`` and a colon."""
+        rows = self._db.execute("SELECT body FROM sources WHERE key GLOB ? ORDER BY key", (f"{kind}:*",))
+        return [json.loads(body) for (body,) in rows]
+
     def source_age(self, key: str) -> float:
         """Seconds since this source was fetched, or infinity if it never was."""
         row = self._db.execute("SELECT fetched FROM sources WHERE key = ?", (key,)).fetchone()
