@@ -1,0 +1,7 @@
+model.json and weights.bin are a modified copy of mdbr-leaf-ir by MongoDB,
+https://huggingface.co/MongoDB/mdbr-leaf-ir, licensed under the Apache License 2.0
+(see LICENSE.txt).
+
+Changes: the weights were rounded to 4 and 8 bits, the output was cut to its first
+256 numbers and the input to 128 word pieces, and word pieces that are not written in
+ASCII were left out. tools/shrink_model.py in the project's repository does all of this.

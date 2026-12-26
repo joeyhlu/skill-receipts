@@ -1,0 +1,13 @@
+# Built by the scraper. The published copy is data.zip on the "data" release.
+/site/data/
+/site/data.zip
+
+/.cache/
+/build/
+/dist/
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.env

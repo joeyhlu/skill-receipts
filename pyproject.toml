@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skill-receipts"
+version = "1.0.0"
+description = "Finds Claude skills across the web, checks who made them, and shows the evidence that they work."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = ["aiohttp>=3.10", "numpy>=1.26", "PyYAML>=6.0"]
+
+[project.optional-dependencies]
+desktop = ["pywebview>=5.3"]
+dev = ["pytest>=8", "pyinstaller>=6.10"]
+
+[project.scripts]
+skill-receipts = "skill_receipts.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+skill_receipts = ["data/*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]

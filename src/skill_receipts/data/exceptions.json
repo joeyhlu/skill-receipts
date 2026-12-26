@@ -1,0 +1,22 @@
+{
+  "left_out": {
+    "NVlabs/Skill2Env": "Copies of other repositories, gathered for research.",
+    "HIDORAKAI002/ai-workspace-archive": "Copies of other repositories.",
+    "gabrielmoreira/agent-skills-mirror": "Copies of other repositories.",
+    "majiayu000/claude-skill-registry-data": "Copies of other repositories.",
+    "vargasjr-dev/mycadet-temp": "A temporary copy of another repository.",
+    "lza6/Armor-piercing-system-prompts": "Copies of other repositories, offered as system prompts that get around safety rules.",
+    "cxcscmu/SkillLearnBench": "Skills that programs wrote during an experiment, for its own test tasks.",
+    "Zhang-Henry/CoEvoSkills": "Skills that programs wrote during an experiment, for its own test tasks.",
+    "OpenBMB/EC2-Bench": "Test material of a benchmark.",
+    "langchain-ai/skills-benchmarks": "Variants of LangChain's skills, made to be compared with each other."
+  },
+  "collections": {
+    "x-cmd/skill": "Curated from many authors.",
+    "JetBrains/skills": "A snapshot of skills from other repositories, checked by JetBrains.",
+    "gosuda/The-Dalcom-Skills": "Much of it sits in OutlineDriven/odin-claude-plugin, which is a year older.",
+    "lightspeedwp/.github": "Mostly skills by GitHub, OpenAI and others.",
+    "autonomous-ai/openharness": "A store of agents by many authors.",
+    "aliyun/alibabacloud-rds-openapi-mcp-server": "Holds skills by others next to its own two."
+  }
+}
