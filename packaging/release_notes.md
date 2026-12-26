@@ -12,3 +12,8 @@ gh attestation verify SkillReceipts-Setup.exe --repo joeyhlu/skill-receipts
 It works offline with the catalog it came with. **Update catalog** in the app gets the newest one.
 
 Nothing to install? Use the [site](https://joeyhlu.github.io/skill-receipts/).
+
+New in 1.0.1:
+
+- Getting the newest catalog no longer fails when Windows is still reading the old one.
+- A scan from your computer keeps every search result. If it is cut short, the next one goes on from there.

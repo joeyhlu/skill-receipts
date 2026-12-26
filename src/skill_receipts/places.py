@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
+import time
 from pathlib import Path
 
 PACKAGED = bool(getattr(sys, "frozen", False))
@@ -28,3 +30,34 @@ def renewed_site() -> Path:
 
 def crawl_store() -> Path:
     return home() / "scan" / "crawl.sqlite" if PACKAGED else CHECKOUT / ".cache" / "crawl.sqlite"
+
+
+def replace_folder(target: Path, fresh: Path, patience: float = 10) -> None:
+    """Put a finished folder in the place of an older one, which stays whole if that fails.
+
+    Windows does not move a folder while a file in it is open, because the page is loading
+    or a virus scanner is busy. That passes, so every step is tried for ``patience`` seconds.
+    """
+    old = target.with_name(target.name + ".old")
+    shutil.rmtree(old, ignore_errors=True)
+    if target.exists():
+        _move(target, old, patience)
+    try:
+        _move(fresh, target, patience)
+    except OSError:
+        if old.exists():
+            _move(old, target, patience)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _move(folder: Path, to: Path, patience: float) -> None:
+    end = time.monotonic() + patience
+    while True:
+        try:
+            folder.rename(to)
+            return
+        except OSError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.05)

@@ -1,11 +1,12 @@
 import io
 import json
+import threading
 import time
 import zipfile
 
 import pytest
 
-from skill_receipts import desktop
+from skill_receipts import desktop, places
 
 
 def catalog(built, listed=10, format_=1):
@@ -48,6 +49,25 @@ def test_a_broken_download_leaves_the_catalog_alone(folders):
     assert desktop.read_json(renewed / "version.json")["built"] == "2026-03-01"
 
 
+def test_a_catalog_someone_is_reading_is_replaced_when_they_are_done(folders):
+    renewed, _ = folders
+    desktop.unpack(zipped("2026-03-01"), renewed)
+    reader = open(renewed / "version.json")
+    threading.Timer(0.3, reader.close).start()
+    desktop.unpack(zipped("2026-04-01"), renewed)
+    assert desktop.read_json(renewed / "version.json")["built"] == "2026-04-01"
+    assert [p.name for p in renewed.parent.iterdir()] == ["data"], "nothing is left lying around"
+
+
+def test_a_catalog_that_cannot_be_replaced_stays_whole(folders):
+    renewed, _ = folders
+    desktop.unpack(zipped("2026-03-01"), renewed)
+    with pytest.raises(OSError):
+        places.replace_folder(renewed, renewed.with_name("missing"), patience=0)
+    assert desktop.read_json(renewed / "version.json")["built"] == "2026-03-01"
+    assert (renewed / "catalog.json").exists()
+
+
 def test_a_newer_app_brings_its_own_catalog(folders):
     renewed, shipped = folders
     desktop.unpack(zipped("2026-03-01"), renewed)
@@ -85,6 +105,21 @@ def test_update_replaces_an_older_catalog(folders, monkeypatch):
     assert (status["finished"], status["error"], status["built"]) == ("renewed", None, "2026-03-01")
     api.update()
     assert finish(api)["finished"] == "current"
+
+
+def test_never_reports_the_end_of_an_update_with_the_old_date(folders, monkeypatch):
+    renewed, shipped = folders
+    api = desktop.Api(renewed, shipped)
+    read = desktop.read_json
+
+    def ends_meanwhile(path):
+        body = read(path)
+        api._state = api._state | {"job": None, "finished": "renewed"}
+        return body
+
+    api._state = api._state | {"job": "update"}
+    monkeypatch.setattr(desktop, "read_json", ends_meanwhile)
+    assert api.status()["job"] == "update", "the page asks again, and gets the new date"
 
 
 def test_update_explains_what_went_wrong(folders, monkeypatch):

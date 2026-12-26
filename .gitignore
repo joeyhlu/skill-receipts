@@ -1,6 +1,6 @@
 # Built by the scraper. The published copy is data.zip on the "data" release.
 /site/data/
-/site/data.zip
+/site/data.*
 
 /.cache/
 /build/

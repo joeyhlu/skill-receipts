@@ -27,7 +27,7 @@ import numpy as np
 from . import catalog, evidence, needs, topics
 from .catalog import COLLECTION, RANK, Skill
 from .embed import Encoder, Memory
-from .places import shipped_site
+from .places import replace_folder, shipped_site
 from .sources.discovery import SUBJECTS
 from .sources.skillsbench import TASK_PAGE
 from .store import Store
@@ -285,7 +285,7 @@ def export(
 ) -> None:
     fresh = out.with_name(out.name + ".new")
     shutil.rmtree(fresh, ignore_errors=True)
-    (fresh / "skills").mkdir(parents=True)
+    (fresh / "skills").mkdir(parents=True, exist_ok=True)
 
     repos: dict[str, int] = {}
     publishers: dict[str, int] = {}
@@ -336,8 +336,7 @@ def export(
     _write(fresh / "repositories.json", repositories)
     _write(fresh / "version.json", summary)
 
-    shutil.rmtree(out, ignore_errors=True)
-    fresh.rename(out)
+    replace_folder(out, fresh)
 
 
 def receipt(skill: Skill) -> dict:

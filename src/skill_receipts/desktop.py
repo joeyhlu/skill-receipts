@@ -16,7 +16,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from .places import crawl_store, home, renewed_site, shipped_site
+from .places import crawl_store, home, renewed_site, replace_folder, shipped_site
 from .server import make_server
 
 log = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ def unpack(data: bytes, target: Path) -> None:
     """Replace ``target`` with the catalog in a zip file, taking only the files expected in it."""
     fresh = target.with_name(target.name + ".new")
     shutil.rmtree(fresh, ignore_errors=True)
-    (fresh / "skills").mkdir(parents=True)
+    (fresh / "skills").mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if sum(info.file_size for info in archive.infolist()) > UNPACKED_LIMIT:
             raise ValueError("The catalog is larger than expected.")
@@ -56,8 +56,7 @@ def unpack(data: bytes, target: Path) -> None:
     if not read_json(fresh / "version.json") or not (fresh / "catalog.json").exists():
         shutil.rmtree(fresh, ignore_errors=True)
         raise ValueError("The download was not a complete catalog.")
-    shutil.rmtree(target, ignore_errors=True)
-    fresh.rename(target)
+    replace_folder(target, fresh)
 
 
 class Api:
@@ -70,8 +69,9 @@ class Api:
         self._state = {"job": None, "line": "", "done": 0, "total": 0, "error": None, "finished": None}
 
     def status(self) -> dict:
+        state = self._state  # Read before the catalog, which is in place once a job has ended.
         current = read_json(self._renewed / "version.json") or read_json(self._shipped / "version.json") or {}
-        return {**self._state, "built": current.get("built"), "listed": current.get("listed")}
+        return {**state, "built": current.get("built"), "listed": current.get("listed")}
 
     def update(self) -> None:
         """Fetch the newest catalog from the website."""
