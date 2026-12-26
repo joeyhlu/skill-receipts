@@ -15,7 +15,7 @@ import time
 from bisect import bisect_left
 from typing import Awaitable, Callable, Iterable
 
-from .net import BudgetSpent, GitHub, Web, find_token, open_session
+from .net import BudgetSpent, GitHub, Refused, Web, find_token, open_session
 from .sources import discovery, history, marketplaces, skills_sh, skillsbench
 from .store import Store
 from .vetting import unfit
@@ -74,23 +74,28 @@ async def refresh_sources(store: Store, web: Web, github: GitHub, *, deep: bool,
 async def refresh_searches(store: Store, github: GitHub, *, max_age: float, minutes: float | None, progress: Progress) -> None:
     """Ask GitHub's code search again, starting with what was asked longest ago.
 
-    It answers few questions, and far fewer when the token comes from GitHub Actions. So
-    each answer is stored by itself. If GitHub refuses or the time is up, the next run
-    goes on from there.
+    It answers few questions. With the token of GitHub Actions it even refuses most of
+    them, whoever asks. So each answer is stored by itself, a refused search is left out,
+    and the next run starts with those that are missing.
     """
     searches = discovery.code_searches(github)
     due = sorted((name for name in searches if store.source_age(name) >= max_age), key=store.source_age, reverse=True)
-    done = 0
+    done = refused = 0
     try:
         async with asyncio.timeout(minutes * 60 if minutes is not None else None):
             for name in due:
                 progress("Searching GitHub", done, len(due))
-                store.put_source(name, await searches[name]())
-                done += 1
-    except BudgetSpent:
-        raise
-    except Exception as error:  # Whatever was found before is still in the store.
-        log.warning("%d of %d code searches wait for the next run: %s", len(due) - done, len(due), str(error) or "time is up")
+                try:
+                    store.put_source(name, await searches[name]())
+                    done, refused = done + 1, 0
+                except Refused:
+                    refused += 1
+                    if refused == 3:
+                        break
+    except TimeoutError:
+        pass
+    if done < len(due):
+        log.warning("%d of %d code searches wait for the next run", len(due) - done, len(due))
 
 
 def wanted_repos(store: Store) -> list[str]:

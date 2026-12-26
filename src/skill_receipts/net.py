@@ -40,6 +40,10 @@ class BudgetSpent(RuntimeError):
     """The run has used the number of GitHub calls it was allowed."""
 
 
+class Refused(RuntimeError):
+    """GitHub did not answer, however often it was asked."""
+
+
 class Web:
     """Fetches public web pages, one at a time per host."""
 
@@ -154,7 +158,7 @@ class GitHub:
                 except (aiohttp.ClientConnectionError, asyncio.TimeoutError):
                     pass
                 await asyncio.sleep(1 + attempt * 2)
-        raise RuntimeError(f"GitHub kept refusing {path}")
+        raise Refused(f"GitHub kept refusing {path}")
 
     async def file_json(self, repo: str, path: str, *, ref: str = "HEAD") -> Any:
         """Parse a JSON file from a repository, or None if the file is gone."""
@@ -214,7 +218,11 @@ class GitHub:
             retry = float(headers.get("X-RateLimit-Reset", "0")) - time.time() + 2
         resume = time.time() + max(retry or 30.0, 1.0)
         if resume > self._resume_at + 5:
-            log.info("GitHub asked for a pause. Continuing at %s.", time.strftime("%H:%M", time.localtime(resume)))
+            log.info(
+                "GitHub asked for a pause (%s limit). Continuing at %s.",
+                headers.get("X-RateLimit-Resource", "unnamed"),
+                time.strftime("%H:%M:%S", time.localtime(resume)),
+            )
         self._resume_at = max(self._resume_at, resume)
 
 

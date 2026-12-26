@@ -55,7 +55,7 @@ jobs:
           restore-keys: crawl-
 
       - name: Scan
-        run: skill-receipts scan --known live/repositories.json --budget 900 --max-age 11 --search-minutes 30
+        run: skill-receipts scan --known live/repositories.json --budget 900 --max-age 11 --search-minutes 45
 
       - name: Build
         run: skill-receipts build

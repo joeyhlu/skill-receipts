@@ -5,7 +5,7 @@ import pytest
 
 from helpers import World, text
 from skill_receipts import crawl
-from skill_receipts.net import BudgetSpent, GitHub
+from skill_receipts.net import BudgetSpent, GitHub, Refused
 from skill_receipts.sources import discovery
 
 
@@ -87,15 +87,18 @@ def test_a_small_budget_goes_to_the_repositories_read_longest_ago(world):
 class FakeSearch:
     """Answers a number of code searches, then refuses, or takes forever."""
 
-    def __init__(self, answers, then="refuse"):
+    def __init__(self, answers, then="refuse", refuse=()):
         self.left = answers
         self.then = then
+        self.refuse = refuse
+        self.tried = 0
         self.asked = []
 
     async def search(self, kind, query, *, pages=1):
+        self.tried += 1
+        if self.tried in self.refuse or (not self.left and self.then == "refuse"):
+            raise Refused("GitHub kept refusing /search/code")
         if not self.left:
-            if self.then == "refuse":
-                raise RuntimeError("GitHub kept refusing /search/code")
             await asyncio.sleep(60)
         self.left -= 1
         self.asked.append(query)
@@ -107,14 +110,23 @@ def search(world, github, **limits):
     asyncio.run(crawl.refresh_searches(world.store, github, **options))
 
 
-def test_a_refused_search_keeps_the_answers_and_the_next_run_goes_on_there(world):
+def test_when_github_stops_answering_the_next_run_goes_on_there(world):
     first, second = FakeSearch(answers=3), FakeSearch(answers=1000)
     search(world, first)
+    assert first.tried == 6, "three refusals in a row are enough"
     assert crawl.wanted_repos(world.store)[-3:] == ["someone/found-1", "someone/found-2", "someone/found-3"]
     search(world, second)
     everything = len(discovery.code_searches(None))
     assert len(second.asked) == everything - 3
-    assert len({*first.asked, *second.asked}) == everything, "every search was made once"
+    assert len({*first.asked, *second.asked}) == everything, "every search was answered once"
+
+
+def test_a_refused_search_does_not_stop_the_others(world):
+    first, second = FakeSearch(answers=1000, refuse=(1, 2, 7)), FakeSearch(answers=1000)
+    search(world, first)
+    assert len(first.asked) == len(discovery.code_searches(None)) - 3
+    search(world, second)
+    assert len(second.asked) == 3, "only those are asked again"
 
 
 def test_code_searches_stop_when_the_time_is_up(world):
