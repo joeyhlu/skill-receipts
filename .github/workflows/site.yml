@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,4 +38,11 @@ jobs:
         with:
           path: site
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      # Pages now and then turns a deployment away and takes it a minute later.
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - id: again
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
