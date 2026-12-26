@@ -38,7 +38,7 @@ export function how(facts) {
     part("The chat",
       p("The chat picks skills. It does not write its own answers. A small language model compares the meaning of your request with every skill in the catalog, and with a list of situations people often describe. It can misread you, so it says how it understood the request, and when it is not sure."),
       p("In a test with 100 unusual requests it had not seen before, the first suggestion fit 49 of them, and one of the three fit 64. When the chat was sure, that was 45 and 52 of 70. Common requests go better."),
-      p("The model runs on your device, and what you type is not sent anywhere. The first visit downloads about 30 MB for it."),
+      p("The model runs on your device, and what you type is not sent anywhere. The first visit downloads about 26 MB for it."),
     ),
     part("Who runs this",
       p("Skill Receipts is a free, open-source project and is not connected to Anthropic. The ", h("a", { href: "https://github.com/joeyhlu/skill-receipts", target: "_blank", rel: "noopener" }, "code and the scraper are on GitHub"), ". If a listing is wrong, open an issue there."),
