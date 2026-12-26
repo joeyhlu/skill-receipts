@@ -1,0 +1,65 @@
+# Builds the Windows app from a version tag and attaches it to a release.
+name: Windows release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .[desktop,dev]
+      - run: python -m pytest -q
+
+      - name: Add the catalog
+        run: |
+          gh release download data --pattern data.zip --dir .
+          mkdir -p site/data
+          7z x -y -bso0 -osite/data data.zip
+
+      - name: Build the app
+        run: python -m PyInstaller --noconfirm packaging/app.spec
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart("v")
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Try it
+        shell: pwsh
+        run: python packaging\smoke_test.py dist\SkillReceipts-Setup.exe
+
+      - name: Pack
+        run: |
+          (cd dist && 7z a -bso0 -mx=9 SkillReceipts-Windows.zip SkillReceipts)
+          (cd dist && sha256sum SkillReceipts-Setup.exe SkillReceipts-Windows.zip | tee SHA256SUMS.txt)
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/SkillReceipts-Setup.exe
+            dist/SkillReceipts-Windows.zip
+
+      - name: Publish
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "Skill Receipts ${GITHUB_REF_NAME#v}" --notes-file packaging/release_notes.md \
+            dist/SkillReceipts-Setup.exe dist/SkillReceipts-Windows.zip dist/SHA256SUMS.txt

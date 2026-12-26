@@ -1,0 +1,103 @@
+# Runs the scraper on a schedule and publishes what it finds.
+#
+# The crawl store lives in the Actions cache between runs. GitHub allows a workflow 1,000
+# API calls an hour, so each run reads part of what changed, longest-unread first. After a
+# fresh start it takes several days until the store is complete. Until then the catalog on
+# the site stays as it is.
+name: Scan for skills
+
+on:
+  schedule:
+    - cron: "23 4,16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    defaults:
+      run:
+        shell: bash # stops at the first error, also inside a pipe
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pip install -e .
+
+      - name: Get the current catalog
+        run: |
+          mkdir -p live
+          gh release download data --pattern data.zip --dir live
+          unzip -q live/data.zip version.json repositories.json -d live
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: .cache/crawl.sqlite
+          key: crawl-${{ github.run_id }}
+          restore-keys: crawl-
+
+      - name: Scan
+        run: skill-receipts scan --known live/repositories.json --budget 900 --max-age 11
+
+      - name: Build
+        run: skill-receipts build
+
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: .cache/crawl.sqlite
+          key: crawl-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Drop older copies of the store
+        if: always()
+        run: |
+          gh cache list --key crawl- --sort created_at --order desc --limit 100 --json id --jq '.[2:][].id' |
+            while read -r id; do gh cache delete "$id"; done
+
+      - name: Is it good enough to publish?
+        id: check
+        run: |
+          for count in listed verified tested independent; do
+            before=$(jq ".$count" live/version.json)
+            now=$(jq ".$count" site/data/version.json)
+            echo "- $count: $now now, $before on the site" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$now" -lt $((before * 9 / 10)) ]; then
+              echo "Too few. The store is not complete yet, or a source is broken. The site keeps its catalog." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          node tests/judge.mjs --at-least=90 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Store the new catalog
+        if: steps.check.outputs.publish == 'true'
+        run: |
+          (cd site/data && zip -q -r ../../data.zip .)
+          gh release upload data data.zip --clobber
+
+  publish:
+    needs: scan
+    if: needs.scan.outputs.publish == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml
